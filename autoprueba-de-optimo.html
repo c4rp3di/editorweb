@@ -105,6 +105,12 @@ pre{white-space:pre-wrap;word-break:break-word;font:12px/1.4 ui-monospace,monosp
 'use strict';
 
 /* ================= utilidades ================= */
+if(/[?&]autoprueba_popup=1/.test(location.search)){
+  // Esta es la ventana que abre la prueba de emergentes: avisa de que ha cargado y se cierra.
+  try{var bc0=new BroadcastChannel('autoprueba');bc0.postMessage('popup-vivo');}catch(e){}
+  setTimeout(function(){try{window.close();}catch(e){}},300);
+  return;
+}
 var $=function(i){return document.getElementById(i);};
 function esc(s){return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
 function esperar(ms){return new Promise(function(r){setTimeout(r,ms);});}
@@ -274,34 +280,72 @@ T(gHue,'hue_rtc','WebRTC desactivado (con «Estricta» o con proxy)',function(){
 
 /* ---------- Red (en paralelo) ---------- */
 var gRed=G('Red y salida a internet',true);
-var ipVista='';
+var ipVista='',consultaIp=null;
+/** Prueba varios servicios de IP en orden hasta que uno responda; apunta por qué falló cada uno (algunos los puede bloquear Optimo). */
+function consultarIp(){
+  if(consultaIp)return consultaIp;
+  var fuentes=[
+    ['ipapi.co','https://ipapi.co/json/',function(j){return {ip:j.ip,pais:j.country_name};}],
+    ['ifconfig.co','https://ifconfig.co/json',function(j){return {ip:j.ip,pais:j.country};}],
+    ['ipwho.is','https://ipwho.is/',function(j){return j.success===false?null:{ip:j.ip,pais:j.country};}],
+    ['api.myip.com','https://api.myip.com/',function(j){return {ip:j.ip,pais:j.country};}],
+    ['api64.ipify.org','https://api64.ipify.org/?format=json',function(j){return {ip:j.ip,pais:''};}]
+  ];
+  consultaIp=(async function(){
+    var err=[];
+    for(var i=0;i<fuentes.length;i++){
+      try{
+        var j=await jfetch(fuentes[i][1],4500),r=fuentes[i][2](j);
+        if(r&&r.ip){ipVista=r.ip;return {ip:r.ip,pais:r.pais||'',fuente:fuentes[i][0],err:err};}
+        err.push(fuentes[i][0]+': respuesta sin IP');
+      }catch(e){err.push(fuentes[i][0]+': '+(e&&e.message||e));}
+    }
+    return {ip:'',pais:'',fuente:'',err:err};
+  })();
+  return consultaIp;
+}
 T(gRed,'red_tor','Salida: ¿es Tor?',function(){
-  return jfetch('https://check.torproject.org/api/ip',8000).then(function(j){
-    ipVista=j.IP||'';
-    var det='IP de salida '+j.IP+' · '+(j.IsTor?'es una salida de Tor':'no es una salida de Tor');
-    if(ESP.proxy==='tor')return j.IsTor?ok(det):fallo(det+' — dijiste que usas Tor');
-    if(ESP.proxy==='ninguno')return j.IsTor?fallo(det+' — dijiste sin proxy'):ok(det);
+  return consultarIp().then(async function(c){
+    if(!c.ip)return aviso('ningún servicio de IP respondió: '+c.err.join(' | '));
+    var esTor=null,via='';
+    try{var j=await jfetch('https://check.torproject.org/api/ip',6000);esTor=!!j.IsTor;via='check.torproject.org';}
+    catch(e){
+      try{var o=await jfetch('https://onionoo.torproject.org/summary?limit=1&search='+encodeURIComponent(c.ip),7000);esTor=!!(o.relays&&o.relays.length>0);via='lista de relés de Tor';}catch(e2){}
+    }
+    var det='IP de salida '+c.ip+' (según '+c.fuente+')'+(esTor===null?' · no se pudo saber si es una salida de Tor':' · '+(esTor?'es una salida de Tor':'no es una salida de Tor')+' (según '+via+')');
+    if(esTor===null)return ESP.proxy==='tor'?aviso(det):info(det);
+    if(ESP.proxy==='tor')return esTor?ok(det):fallo(det+' — dijiste que usas Tor');
+    if(ESP.proxy==='ninguno')return esTor?fallo(det+' — dijiste sin proxy'):ok(det);
     return info(det);
-  },function(e){return aviso('no se pudo consultar ('+(e.message||e)+'). Con Tor puede tardar o estar bloqueado.');});
+  });
 });
 T(gRed,'red_pais','País de salida',function(){
-  return jfetch('https://ipwho.is/',8000).then(function(j){
-    if(j&&j.success===false)return aviso('el servicio respondió: '+(j.message||'error'));
-    return info((j.country||'?')+' ('+(j.country_code||'?')+') · IP '+j.ip);
-  },function(e){return aviso('no se pudo consultar ('+(e.message||e)+')');});
+  return consultarIp().then(function(c){
+    if(!c.ip)return aviso('ningún servicio de IP respondió: '+c.err.join(' | '));
+    return info((c.pais||'país desconocido (esa fuente no lo da)')+' · IP '+c.ip+(c.err.length?' · fallaron antes: '+c.err.join(' | '):''));
+  });
 });
-T(gRed,'red_rtc','WebRTC no filtra tu IP real',function(){
+T(gRed,'red_rtc','WebRTC y tu IP',function(){
   if(typeof RTCPeerConnection==='undefined')return ok('WebRTC no existe: no hay filtración posible');
-  return new Promise(function(res){
+  return consultarIp().then(function(){return new Promise(function(res){
     var vistas={},pc;
     try{pc=new RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'}]});}catch(e){res(aviso('no se pudo crear: '+e.message));return;}
+    var cerrado=false;
     var fin=function(){
+      if(cerrado)return;cerrado=true;
       try{pc.close();}catch(e){}
       var l=Object.keys(vistas);
       var pub=l.filter(function(ip){return !/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|127\.|169\.254\.|fe80|fc|fd|::1)/i.test(ip)&&!/\.local$/.test(ip);});
-      if(!pub.length)res(ok('sin direcciones públicas en los candidatos ('+l.length+' en total)'));
-      else if(ipVista&&pub.every(function(ip){return ip===ipVista;}))res(info('solo sale la misma IP que ve el servidor: '+pub.join(', ')));
-      else res(fallo('WebRTC muestra '+pub.join(', ')+(ipVista?' y el servidor ve '+ipVista:'')));
+      if(!pub.length){res(ok('sin direcciones públicas en los candidatos ('+l.length+' en total)'));return;}
+      var distintas=pub.filter(function(ip){return ip!==ipVista;});
+      var lista=pub.join(', ')+(ipVista?' · el servidor ve '+ipVista:' · no se pudo saber la IP que ve el servidor');
+      if(ESP.proxy==='tor'||ESP.proxy==='otro'){
+        res(distintas.length?fallo('WebRTC enseña '+lista+' — con proxy no debería salir ninguna que no sea la del proxy'):ok(lista));
+      }else if(ESP.proxy==='ninguno'){
+        res(info('WebRTC enseña tu IP real ('+lista+'). Sin proxy no hay nada que ocultar; con huella «Estricta» WebRTC se desactiva.'));
+      }else{
+        res(distintas.length&&ipVista?aviso('WebRTC enseña '+lista+': si usas proxy, esto filtra tu IP real'):info(lista));
+      }
     };
     pc.createDataChannel('x');
     pc.onicecandidate=function(ev){
@@ -311,7 +355,7 @@ T(gRed,'red_rtc','WebRTC no filtra tu IP real',function(){
     };
     pc.createOffer().then(function(o){return pc.setLocalDescription(o);}).catch(function(){fin();});
     setTimeout(fin,5000);
-  });
+  });});
 });
 T(gRed,'red_onion','Dirección .onion',function(){
   var o=ESP.onion.replace(/^https?:\/\//,'').replace(/\/.*$/,'');
@@ -328,21 +372,30 @@ T(gRed,'red_onion','Dirección .onion',function(){
 
 /* ---------- Bloqueos ---------- */
 var gBlo=G('Bloqueos y emergentes');
-T(gBlo,'blo_open','window.open sin tocar',function(){
+T(gBlo,'blo_open','window.open sin tocar',async function(){
+  // El navegador da ~5 s de «gesto reciente» tras tocar el botón: se espera a que pase para que sea una ventana sin gesto.
+  var t0=Date.now(),ua=navigator.userActivation;
+  while(ua&&ua.isActive&&Date.now()-t0<9000)await esperar(250);
+  var gesto=ua?(ua.isActive?'con gesto reciente':'sin gesto'):'sin dato de gesto';
+  var viva=false,bc=null;
+  try{bc=new BroadcastChannel('autoprueba');bc.onmessage=function(e){if(e.data==='popup-vivo')viva=true;};}catch(e){}
   var w=null;
-  try{w=window.open('about:blank','_blank');}catch(e){}
-  var abierta=!!w;
+  try{w=window.open(location.pathname+'?autoprueba_popup=1','_blank');}catch(e){}
+  await esperar(3000);
+  var cerrada=false;try{cerrada=w?w.closed:false;}catch(e){}
   if(w){try{w.close();}catch(e){}}
-  var det=abierta?'la ventana se abrió sola':'bloqueada: window.open devolvió null';
+  if(bc){try{bc.close();}catch(e){}}
+  var abierta=bc?viva:(!!w&&!cerrada);
+  var det=abierta?'la ventana se abrió y cargó sola ('+gesto+')':(w?'la ventana se llegó a crear pero no cargó: Optimo la descartó ('+gesto+')':'bloqueada: window.open devolvió null ('+gesto+')');
   if(ESP.emerg==='bloqueadas')return abierta?fallo(det):ok(det);
   if(ESP.emerg==='permitidas')return abierta?ok(det):fallo(det);
   return info(det);
 });
-function cargaScript(url,global){
+function cargaScript(url,global,sustituto){
   return new Promise(function(res){
     var s=document.createElement('script'),hecho=false;
     var fin=function(r){if(hecho)return;hecho=true;try{s.remove();}catch(e){}res(r);};
-    s.onload=function(){fin(global&&global()?'real':'vacio');};
+    s.onload=function(){fin(global&&global()?'real':(sustituto&&sustituto()?'sustituto':'vacio'));};
     s.onerror=function(){fin('bloqueado');};
     setTimeout(function(){fin('tiempo');},7000);
     s.async=true;s.src=url;(document.head||document.documentElement).appendChild(s);
@@ -352,11 +405,11 @@ T(gBlo,'blo_rastr','Rastreadores conocidos',function(){
   var lista=[
     ['Google Tag Manager','https://www.googletagmanager.com/gtag/js?id=G-AUTOPRUEBA',function(){return !!window.google_tag_manager;}],
     ['Facebook Pixel','https://connect.facebook.net/en_US/fbevents.js',function(){return typeof window.fbq==='function'&&!!window.fbq.callMethod;}],
-    ['Google Publisher Tag','https://securepubads.g.doubleclick.net/tag/js/gpt.js',function(){return !!(window.googletag&&window.googletag.apiReady===true);}]
+    ['Google Publisher Tag','https://securepubads.g.doubleclick.net/tag/js/gpt.js',function(){try{return !!(window.googletag&&window.googletag.apiReady===true&&String(window.googletag.getVersion())!=='antiads-stub');}catch(e){return false;}},function(){try{return !!(window.googletag&&String(window.googletag.getVersion())==='antiads-stub');}catch(e){return false;}}]
   ];
-  return Promise.all(lista.map(function(x){return cargaScript(x[1],x[2]).then(function(r){return [x[0],r];});})).then(function(rs){
+  return Promise.all(lista.map(function(x){return cargaScript(x[1],x[2],x[3]).then(function(r){return [x[0],r];});})).then(function(rs){
     var reales=rs.filter(function(r){return r[1]==='real';}).length,sin=rs.filter(function(r){return r[1]==='tiempo';}).length;
-    var txt=rs.map(function(r){return r[0]+': '+({bloqueado:'bloqueado',vacio:'cargó vacío o sustituido',real:'CARGÓ EL REAL',tiempo:'sin respuesta'}[r[1]]);}).join(' · ');
+    var txt=rs.map(function(r){return r[0]+': '+({bloqueado:'bloqueado',vacio:'cargó vacío',sustituto:'sustituido por el de Optimo',real:'CARGÓ EL REAL',tiempo:'sin respuesta'}[r[1]]);}).join(' · ');
     if(sin===rs.length)return aviso('ninguno respondió (¿sin internet?): '+txt);
     if(ESP.prot==='activa')return reales?fallo(txt):ok(txt);
     if(ESP.prot==='pausada')return reales===rs.length-sin?ok(txt):aviso(txt+' — con la protección pausada deberían cargar de verdad');
@@ -427,8 +480,8 @@ T(gAlm,'alm_sw','Service workers',function(){
 
 /* ---------- Voz ---------- */
 var gVoz=G('Voz');
-T(gVoz,'voz_sint','Síntesis de voz del móvil',function(){
-  if(!('speechSynthesis' in window))return aviso('el navegador no ofrece speechSynthesis');
+T(gVoz,'voz_sint','Síntesis de voz desde la página',function(){
+  if(!('speechSynthesis' in window))return info('el WebView de Android no ofrece speechSynthesis a las páginas. La voz de Optimo (modo lectura) es nativa y se prueba a mano.');
   var ss=window.speechSynthesis;
   return esperar(600).then(function(){
     var n=ss.getVoices().length;
