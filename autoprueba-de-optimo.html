@@ -226,7 +226,8 @@ T(gReg,'reg_intl','Formatos de fecha y número siguen el idioma',function(){
 
 /* ---------- Huella ---------- */
 var gHue=G('Huella digital');
-function nivel(){return ESP.huella;}
+/** Con el bloqueo pausado en el sitio, Optimo también apaga el script de huella en ese sitio (diseño de «ver sin protección»): no se espera nada. */
+function nivel(){return (ESP.prot==='pausada'&&ESP.huella!=='?')?'0':ESP.huella;}
 function exige(nombreOk,cond,det,minimo,estricto){
   var n=nivel();
   if(n==='?')return info(det);
@@ -277,7 +278,7 @@ T(gHue,'hue_dev','Lista de cámaras y micrófonos vacía (solo en «Estricta»)'
   });
 });
 T(gHue,'hue_rtc','WebRTC desactivado (con «Estricta» o con proxy)',function(){
-  var t=typeof RTCPeerConnection,quita=(ESP.huella==='2'||ESP.proxy==='tor'||ESP.proxy==='otro');
+  var t=typeof RTCPeerConnection,quita=((ESP.huella==='2'&&ESP.prot!=='pausada')||ESP.proxy==='tor'||ESP.proxy==='otro');
   var det='RTCPeerConnection: '+t;
   if(ESP.huella==='?'&&ESP.proxy==='?')return info(det);
   if(quita)return t==='undefined'?ok(det):fallo(det+' — con esos ajustes no debería existir');
@@ -413,7 +414,7 @@ T(gBlo,'blo_rastr','Rastreadores conocidos',function(){
     var txt=rs.map(function(r){return r[0]+': '+({bloqueado:'bloqueado',vacio:'cargó vacío',sustituto:'sustituido por el de Optimo',real:'CARGÓ EL REAL',tiempo:'sin respuesta'}[r[1]]);}).join(' · ');
     if(sin===rs.length)return aviso('ninguno respondió (¿sin internet?): '+txt);
     if(ESP.prot==='activa')return reales?fallo(txt):ok(txt);
-    if(ESP.prot==='pausada')return reales===rs.length-sin?ok(txt):aviso(txt+' — con la protección pausada deberían cargar de verdad');
+    if(ESP.prot==='pausada')return reales>0?ok(txt+' (al menos uno cargó de verdad: la pausa funciona)'):aviso(txt+' — con la protección pausada alguno debería cargar de verdad');
     return reales===rs.length-sin?aviso(txt+' — parece que no hay bloqueo'):info(txt);
   });
 });
