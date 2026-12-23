@@ -1,0 +1,720 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Autoprueba de Optimo</title>
+<style>
+:root{--fondo:#f5f6f8;--tarjeta:#fff;--texto:#1b1f24;--suave:#5b6572;--borde:#d9dee5;--ok:#1a7f37;--fallo:#c62828;--aviso:#b26a00;--info:#3367d6;--acento:#3367d6}
+@media (prefers-color-scheme:dark){:root{--fondo:#111418;--tarjeta:#1b2027;--texto:#e8ecf1;--suave:#9aa5b1;--borde:#2c343e;--ok:#4cc26a;--fallo:#ff6b6b;--aviso:#f0b24b;--info:#7aa2ff;--acento:#7aa2ff}}
+*{box-sizing:border-box}
+body{margin:0;padding:16px;background:var(--fondo);color:var(--texto);font:15px/1.45 system-ui,sans-serif}
+main{max-width:720px;margin:0 auto}
+h1{font-size:22px;margin:0 0 4px}
+h2{font-size:15px;margin:22px 0 8px;color:var(--suave);text-transform:uppercase;letter-spacing:.04em}
+p{margin:6px 0}
+.suave{color:var(--suave);font-size:13px}
+.tarjeta{background:var(--tarjeta);border:1px solid var(--borde);border-radius:12px;padding:12px 14px;margin:8px 0}
+label{display:block;font-size:13px;color:var(--suave);margin:10px 0 3px}
+select,input[type=text],textarea{width:100%;padding:9px;border:1px solid var(--borde);border-radius:8px;background:var(--fondo);color:var(--texto);font:inherit}
+textarea{font:12px/1.4 ui-monospace,monospace;min-height:120px}
+button,a.boton{display:inline-block;padding:11px 16px;border:0;border-radius:10px;background:var(--acento);color:#fff;font:inherit;font-weight:600;text-decoration:none;margin:4px 6px 4px 0}
+button.grande{display:block;width:100%;font-size:17px;padding:15px}
+button.sec,a.sec{background:transparent;color:var(--acento);border:1px solid var(--acento)}
+button:disabled{opacity:.5}
+#barra{height:8px;background:var(--borde);border-radius:4px;overflow:hidden;margin:10px 0 2px}
+#barra i{display:block;height:100%;width:0;background:var(--acento);transition:width .2s}
+.fila{display:flex;gap:8px;padding:8px 0;border-top:1px solid var(--borde)}
+.fila:first-child{border-top:0}
+.ic{width:24px;flex:none;text-align:center}
+.nom{font-weight:600}
+.det{font-size:13px;color:var(--suave);word-break:break-word;white-space:pre-wrap}
+.ok .nom{color:var(--ok)}.fallo .nom{color:var(--fallo)}.aviso .nom{color:var(--aviso)}.info .nom{color:var(--info)}
+#resumen{font-weight:700;font-size:16px}
+pre{white-space:pre-wrap;word-break:break-word;font:12px/1.4 ui-monospace,monospace;background:var(--fondo);border:1px solid var(--borde);border-radius:8px;padding:10px;max-height:340px;overflow:auto}
+</style>
+</head>
+<body>
+<main>
+<h1>Autoprueba de Optimo</h1>
+<p class="suave">Pulsa el botón y la página comprueba sola lo que puede ver desde dentro del navegador: anonimato, bloqueos, cookies, almacenamiento, scripts y voz. Al final te da un informe para copiar y pegar. Lo nativo (menús, candado, barras, diálogos) no se puede probar desde una página: eso sigue siendo a mano.</p>
+
+<h2>Lo que tienes activado en Optimo (opcional)</h2>
+<div class="tarjeta">
+<p class="suave">Si lo indicas, cada prueba dice ✅ o ❌ según lo esperado. Si lo dejas en «no lo sé», solo muestra lo que observa.</p>
+<label for="esp_region">Hora e idioma (Escudo › Anonimato)</label>
+<select id="esp_region"></select>
+<label for="esp_huella">Huella digital</label>
+<select id="esp_huella"><option value="?">No lo sé</option><option value="0">Desactivada</option><option value="1">Estándar</option><option value="2">Estricta</option></select>
+<label for="esp_proxy">Proxy o Tor</label>
+<select id="esp_proxy"><option value="?">No lo sé</option><option value="ninguno">Ninguno (conexión directa)</option><option value="tor">Tor</option><option value="otro">Otro proxy</option></select>
+<label for="esp_limpiar">Quitar rastreadores de los enlaces</label>
+<select id="esp_limpiar"><option value="?">No lo sé</option><option value="si">Activado</option><option value="no">Desactivado</option></select>
+<label for="esp_prot">Bloqueo de anuncios y rastreadores</label>
+<select id="esp_prot"><option value="?">No lo sé</option><option value="activa">Activo en este sitio</option><option value="pausada">Pausado en este sitio</option></select>
+<label for="esp_emerg">Ventanas emergentes</label>
+<select id="esp_emerg"><option value="?">No lo sé</option><option value="bloqueadas">Se bloquean las que no tocas</option><option value="permitidas">Se permiten todas</option></select>
+<label for="esp_cook3">Cookies de terceros</label>
+<select id="esp_cook3"><option value="?">No lo sé</option><option value="bloqueadas">Bloqueadas</option><option value="permitidas">Permitidas</option></select>
+<label for="onion">Dirección .onion para probar (opcional; solo con Tor, puede tardar)</label>
+<input type="text" id="onion" placeholder="ejemplo.onion" autocapitalize="off" autocomplete="off">
+<label for="etiqueta">Nombre de esta ejecución (para comparar, p. ej. «sin Tor» o «con Tor»)</label>
+<input type="text" id="etiqueta" placeholder="sin Tor">
+</div>
+
+<div class="tarjeta">
+<button class="grande" id="iniciar">▶ Iniciar batería de pruebas</button>
+<div id="barra"><i></i></div>
+<div class="suave" id="estado">Listo.</div>
+</div>
+
+<h2>Resultados</h2>
+<div class="tarjeta" id="lista"><p class="suave">Todavía no hay resultados.</p></div>
+
+<h2>Informe</h2>
+<div class="tarjeta">
+<div id="resumen">—</div>
+<pre id="informe">El informe aparece al terminar.</pre>
+<button id="copiar" class="sec" disabled>Copiar informe</button>
+<button id="descargar" class="sec" disabled>Descargar .txt</button>
+<button id="compartir" class="sec" disabled>Compartir</button>
+<div class="suave" id="avisoCopia"></div>
+</div>
+
+<h2>Pruebas con un toque</h2>
+<div class="tarjeta">
+<p class="suave">Estas necesitan que toques tú (el navegador exige un gesto). Muestran lo que pasa; no entran solas en la batería.</p>
+<button class="sec" id="t_open">Abrir ventana</button>
+<button class="sec" id="t_clip">Copiar al portapapeles</button>
+<button class="sec" id="t_down">Descarga blob</button>
+<div class="det" id="t_res"></div>
+</div>
+
+<h2>Script de prueba de Optimo</h2>
+<div class="tarjeta">
+<p>Para probar los scripts de usuario, instala este script <b>solo para este sitio</b> (Menú › Scripts de este sitio › Nuevo script, y pega el texto) y abre esta página en una <b>pestaña nueva</b>: el canal de red de los scripts solo se crea al abrir la pestaña. Si no lo instalas, la batería lo marca como «no instalado» y sigue.</p>
+<textarea id="us_texto" readonly></textarea>
+<button class="sec" id="us_copiar">Copiar script</button>
+<a class="boton sec" id="us_enlace" download="Autoprueba-Optimo.user.js">Descargar .user.js</a>
+</div>
+<p class="suave">Autoprueba de Optimo · versión 1</p>
+</main>
+
+<script>
+(function(){
+'use strict';
+
+/* ================= utilidades ================= */
+var $=function(i){return document.getElementById(i);};
+function esc(s){return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
+function esperar(ms){return new Promise(function(r){setTimeout(r,ms);});}
+function conTiempo(p,ms,msg){
+  return new Promise(function(res,rej){
+    var t=setTimeout(function(){rej(new Error(msg||'sin respuesta a tiempo'));},ms);
+    Promise.resolve(p).then(function(v){clearTimeout(t);res(v);},function(e){clearTimeout(t);rej(e);});
+  });
+}
+function jfetch(url,ms){
+  var ac=typeof AbortController==='function'?new AbortController():null;
+  var t=setTimeout(function(){if(ac)ac.abort();},ms||7000);
+  var o={cache:'no-store'};if(ac)o.signal=ac.signal;
+  return fetch(url,o).then(function(r){return r.json();}).then(function(j){clearTimeout(t);return j;},function(e){clearTimeout(t);throw e;});
+}
+function guardar(k,v){try{localStorage.setItem(k,v);}catch(e){}}
+function leer(k){try{return localStorage.getItem(k);}catch(e){return null;}}
+function sesionPon(k,v){try{sessionStorage.setItem(k,v);}catch(e){}}
+function sesionLee(k){try{return sessionStorage.getItem(k);}catch(e){return null;}}
+function sesionQuita(k){try{sessionStorage.removeItem(k);}catch(e){}}
+var HTTP=/^https?:$/.test(location.protocol);
+
+/* ================= regiones (las mismas que el menú de Optimo) ================= */
+var REGIONES=[
+  ['Neutro (UTC, inglés)','UTC','en-US'],['Alemania','Europe/Berlin','de-DE'],['Reino Unido','Europe/London','en-GB'],
+  ['Países Bajos','Europe/Amsterdam','nl-NL'],['Francia','Europe/Paris','fr-FR'],['Suiza','Europe/Zurich','de-CH'],
+  ['Suecia','Europe/Stockholm','sv-SE'],['Estados Unidos (este)','America/New_York','en-US'],['Canadá','America/Toronto','en-CA'],
+  ['Japón','Asia/Tokyo','ja-JP']
+];
+(function(){
+  var s=$('esp_region'),h='<option value="?">No lo sé</option><option value="real">Real (sin cambiar)</option>';
+  REGIONES.forEach(function(r){h+='<option value="'+r[1]+'|'+r[2]+'">'+esc(r[0])+'</option>';});
+  s.innerHTML=h;
+})();
+
+/* ================= expectativas guardadas ================= */
+var CAMPOS=['esp_region','esp_huella','esp_proxy','esp_limpiar','esp_prot','esp_emerg','esp_cook3','onion','etiqueta'];
+function cargarCampos(){
+  var g={};try{g=JSON.parse(leer('autoprueba_campos')||'{}');}catch(e){}
+  CAMPOS.forEach(function(c){if(g[c]!==undefined&&$(c))$(c).value=g[c];});
+}
+function guardarCampos(){
+  var g={};CAMPOS.forEach(function(c){g[c]=$(c).value;});guardar('autoprueba_campos',JSON.stringify(g));
+}
+function esperado(){
+  var e={};CAMPOS.forEach(function(c){e[c.replace('esp_','')]=$(c).value.trim();});return e;
+}
+
+/* ================= registro de pruebas ================= */
+var GRUPOS=[];            // {n, par, pruebas:[{id,n,fn}]}
+function G(nombre,par){var g={n:nombre,par:!!par,pruebas:[]};GRUPOS.push(g);return g;}
+function T(g,id,nombre,fn){g.pruebas.push({id:id,n:nombre,fn:fn});}
+function ok(d){return {e:'ok',d:d||''};}
+function fallo(d){return {e:'fallo',d:d||''};}
+function aviso(d){return {e:'aviso',d:d||''};}
+function info(d){return {e:'info',d:d||''};}
+
+var ESP={};   // se rellena al iniciar
+
+/* ---------- Entorno ---------- */
+var gEnt=G('Entorno');
+T(gEnt,'ent_nav','Navegador',function(){
+  var m=/Chrome\/([\d.]+)/.exec(navigator.userAgent);
+  return info('WebView/Chrome '+(m?m[1]:'?')+' · '+navigator.userAgent);
+});
+T(gEnt,'ent_origen','Cómo se abrió la página',function(){
+  if(HTTP)return info(location.protocol+'//'+location.host);
+  return aviso('Abierta como '+location.protocol+' (archivo). Faltan pruebas de red y de enlaces; súbela a una dirección https para la batería completa.');
+});
+T(gEnt,'ent_pantalla','Pantalla',function(){
+  return info(screen.width+'×'+screen.height+' · ventana '+innerWidth+'×'+innerHeight+' · densidad '+(window.devicePixelRatio||1));
+});
+
+/* ---------- Región ---------- */
+var gReg=G('Hora e idioma');
+function datosRegion(){
+  var ro=Intl.DateTimeFormat().resolvedOptions();
+  return {tz:ro.timeZone,loc:ro.locale,off:new Date().getTimezoneOffset(),texto:new Date().toString(),ln:navigator.language,ls:navigator.languages||[]};
+}
+T(gReg,'reg_coh','Zona horaria e idioma coherentes entre sí',function(){
+  var d=datosRegion(),pr=[];
+  var m=/GMT([+-])(\d{2})(\d{2})/.exec(d.texto);
+  if(m){var o=(m[1]==='+'?-1:1)*(parseInt(m[2],10)*60+parseInt(m[3],10));if(o!==d.off)pr.push('getTimezoneOffset ('+d.off+') no coincide con Date().toString() ('+o+')');}
+  try{
+    var f=new Intl.DateTimeFormat('en-US',{timeZone:d.tz,hourCycle:'h23',year:'numeric',month:'numeric',day:'numeric',hour:'numeric',minute:'numeric',second:'numeric'});
+    var ahora=Date.now(),p={};f.formatToParts(new Date(ahora)).forEach(function(x){p[x.type]=x.value;});
+    var u=Date.UTC(+p.year,+p.month-1,+p.day,(+p.hour)%24,+p.minute,+p.second);
+    var oi=Math.round((Math.floor(ahora/1000)*1000-u)/60000);
+    if(oi!==d.off)pr.push('la zona «'+d.tz+'» implica '+oi+' min pero getTimezoneOffset da '+d.off);
+  }catch(e){pr.push('Intl falló: '+e.message);}
+  if(d.ls[0]&&d.ls[0]!==d.ln)pr.push('navigator.languages[0] («'+d.ls[0]+'») ≠ navigator.language («'+d.ln+'»)');
+  if(d.loc.split('-')[0]!==String(d.ln).split('-')[0])pr.push('Intl usa «'+d.loc+'» y navigator.language «'+d.ln+'»');
+  var txt='zona '+d.tz+' · idioma '+d.ln+' · '+d.texto;
+  return pr.length?fallo(pr.join('; ')+' — '+txt):ok(txt);
+});
+T(gReg,'reg_esp','Coincide con la región elegida',function(){
+  var d=datosRegion(),v=ESP.region;
+  if(v==='?'||v==='real')return info('Zona '+d.tz+', idioma '+d.ln+(v==='real'?' (sin cambiar: no se puede comprobar contra el valor real)':''));
+  var p=v.split('|');
+  if(d.tz===p[0]&&d.ln===p[1])return ok('zona '+d.tz+' e idioma '+d.ln+' como se eligió');
+  return fallo('esperado '+p[0]+' / '+p[1]+', observado '+d.tz+' / '+d.ln);
+});
+T(gReg,'reg_intl','Formatos de fecha y número siguen el idioma',function(){
+  var n=(1234567.89).toLocaleString(),f=new Date(Date.UTC(2020,0,15,12,0,0)).toLocaleDateString(undefined,{timeZone:'UTC',month:'long'});
+  return info('número: '+n+' · mes: '+f);
+});
+
+/* ---------- Huella ---------- */
+var gHue=G('Huella digital');
+function nivel(){return ESP.huella;}
+function exige(nombreOk,cond,det,minimo,estricto){
+  var n=nivel();
+  if(n==='?')return info(det);
+  var activo=parseInt(n,10)>=minimo;
+  if(activo)return cond?ok(det):fallo(det+' — con ese nivel debería estar protegido');
+  if(estricto&&cond)return fallo(det+' — con ese nivel no debería cambiar');
+  return cond?info(det+' (sin protección en este nivel)'):ok(det);
+}
+T(gHue,'hue_gpc','«No me rastrees» (GPC y DNT)',function(){
+  var g=navigator.globalPrivacyControl,d=navigator.doNotTrack;
+  return exige('gpc',g===true&&d==='1','globalPrivacyControl='+g+' · doNotTrack='+d,1);
+});
+T(gHue,'hue_bat','Sin API de batería',function(){
+  var t=typeof navigator.getBattery;
+  return exige('bat',t==='undefined','getBattery: '+t,1);
+});
+T(gHue,'hue_con','Sin tipo de red (navigator.connection)',function(){
+  var c=navigator.connection;
+  return exige('con',c===undefined,'connection: '+(c===undefined?'no existe':(c.effectiveType||'existe')),1);
+});
+T(gHue,'hue_hw','Núcleos y memoria fijos (8 y 8)',function(){
+  var h=navigator.hardwareConcurrency,m=navigator.deviceMemory;
+  return exige('hw',h===8&&m===8,'núcleos='+h+' · memoria='+m,1);
+});
+T(gHue,'hue_canvas','Ruido en el canvas (solo en «Estricta»)',function(){
+  var c=document.createElement('canvas');c.width=c.height=120;
+  var x=c.getContext('2d');x.fillStyle='rgb(10,20,30)';x.fillRect(0,0,120,120);
+  var im=x.getImageData(0,0,120,120).data,n=0;
+  for(var i=0;i<im.length;i+=4){if(im[i]!==10||im[i+1]!==20||im[i+2]!==30)n++;}
+  var u1=c.toDataURL(),u2=c.toDataURL(),estable=(u1===u2);
+  var det=n+' píxeles alterados de 14400 · toDataURL '+(estable?'estable':'CAMBIA entre llamadas');
+  var r=exige('canvas',n>0,det,2,true);
+  if(!estable&&r.e!=='fallo')return fallo(det+' — el ruido debe ser estable en la misma sesión');
+  return r;
+});
+T(gHue,'hue_webgl','Tarjeta gráfica genérica (solo en «Estricta»)',function(){
+  var c=document.createElement('canvas'),gl=null;
+  try{gl=c.getContext('webgl')||c.getContext('experimental-webgl');}catch(e){}
+  if(!gl)return aviso('este navegador no da WebGL');
+  var ext=gl.getExtension('WEBGL_debug_renderer_info'),v,r;
+  try{v=gl.getParameter(ext?ext.UNMASKED_VENDOR_WEBGL:37445);r=gl.getParameter(ext?ext.UNMASKED_RENDERER_WEBGL:37446);}catch(e){return aviso('no se pudo leer: '+e.message);}
+  return exige('webgl',r==='ANGLE (Generic Renderer)'&&v==='Google Inc.','proveedor «'+v+'» · gráfico «'+r+'»',2);
+});
+T(gHue,'hue_dev','Lista de cámaras y micrófonos vacía (solo en «Estricta»)',function(){
+  if(!navigator.mediaDevices||!navigator.mediaDevices.enumerateDevices)return info('no existe enumerateDevices');
+  return navigator.mediaDevices.enumerateDevices().then(function(l){
+    return exige('dev',l.length===0,l.length+' dispositivos',2);
+  });
+});
+T(gHue,'hue_rtc','WebRTC desactivado (con «Estricta» o con proxy)',function(){
+  var t=typeof RTCPeerConnection,quita=(ESP.huella==='2'||ESP.proxy==='tor'||ESP.proxy==='otro');
+  var det='RTCPeerConnection: '+t;
+  if(ESP.huella==='?'&&ESP.proxy==='?')return info(det);
+  if(quita)return t==='undefined'?ok(det):fallo(det+' — con esos ajustes no debería existir');
+  return info(det);
+});
+
+/* ---------- Red (en paralelo) ---------- */
+var gRed=G('Red y salida a internet',true);
+var ipVista='';
+T(gRed,'red_tor','Salida: ¿es Tor?',function(){
+  return jfetch('https://check.torproject.org/api/ip',8000).then(function(j){
+    ipVista=j.IP||'';
+    var det='IP de salida '+j.IP+' · '+(j.IsTor?'es una salida de Tor':'no es una salida de Tor');
+    if(ESP.proxy==='tor')return j.IsTor?ok(det):fallo(det+' — dijiste que usas Tor');
+    if(ESP.proxy==='ninguno')return j.IsTor?fallo(det+' — dijiste sin proxy'):ok(det);
+    return info(det);
+  },function(e){return aviso('no se pudo consultar ('+(e.message||e)+'). Con Tor puede tardar o estar bloqueado.');});
+});
+T(gRed,'red_pais','País de salida',function(){
+  return jfetch('https://ipwho.is/',8000).then(function(j){
+    if(j&&j.success===false)return aviso('el servicio respondió: '+(j.message||'error'));
+    return info((j.country||'?')+' ('+(j.country_code||'?')+') · IP '+j.ip);
+  },function(e){return aviso('no se pudo consultar ('+(e.message||e)+')');});
+});
+T(gRed,'red_rtc','WebRTC no filtra tu IP real',function(){
+  if(typeof RTCPeerConnection==='undefined')return ok('WebRTC no existe: no hay filtración posible');
+  return new Promise(function(res){
+    var vistas={},pc;
+    try{pc=new RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'}]});}catch(e){res(aviso('no se pudo crear: '+e.message));return;}
+    var fin=function(){
+      try{pc.close();}catch(e){}
+      var l=Object.keys(vistas);
+      var pub=l.filter(function(ip){return !/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|127\.|169\.254\.|fe80|fc|fd|::1)/i.test(ip)&&!/\.local$/.test(ip);});
+      if(!pub.length)res(ok('sin direcciones públicas en los candidatos ('+l.length+' en total)'));
+      else if(ipVista&&pub.every(function(ip){return ip===ipVista;}))res(info('solo sale la misma IP que ve el servidor: '+pub.join(', ')));
+      else res(fallo('WebRTC muestra '+pub.join(', ')+(ipVista?' y el servidor ve '+ipVista:'')));
+    };
+    pc.createDataChannel('x');
+    pc.onicecandidate=function(ev){
+      if(!ev.candidate){fin();return;}
+      var m=/ (\d{1,3}(?:\.\d{1,3}){3}|[0-9a-f:]{6,}) \d+ typ/i.exec(ev.candidate.candidate);
+      if(m)vistas[m[1]]=1;
+    };
+    pc.createOffer().then(function(o){return pc.setLocalDescription(o);}).catch(function(){fin();});
+    setTimeout(fin,5000);
+  });
+});
+T(gRed,'red_onion','Dirección .onion',function(){
+  var o=ESP.onion.replace(/^https?:\/\//,'').replace(/\/.*$/,'');
+  if(!o)return info('no se indicó ninguna (campo opcional)');
+  var ac=typeof AbortController==='function'?new AbortController():null;
+  var t=setTimeout(function(){if(ac)ac.abort();},25000);
+  return fetch('http://'+o+'/',{mode:'no-cors',cache:'no-store',signal:ac?ac.signal:undefined}).then(function(){
+    clearTimeout(t);return (ESP.proxy==='tor'||ESP.proxy==='?')?ok('respondió '+o):fallo('respondió '+o+' sin Tor: no debería resolverse');
+  },function(e){
+    clearTimeout(t);
+    return ESP.proxy==='tor'?aviso('no respondió ('+(e.message||e)+'); los servicios .onion fallan a veces, repite'):(ESP.proxy==='?'?info('no respondió: '+(e.message||e)):ok('no se resuelve sin Tor, como debe'));
+  });
+});
+
+/* ---------- Bloqueos ---------- */
+var gBlo=G('Bloqueos y emergentes');
+T(gBlo,'blo_open','window.open sin tocar',function(){
+  var w=null;
+  try{w=window.open('about:blank','_blank');}catch(e){}
+  var abierta=!!w;
+  if(w){try{w.close();}catch(e){}}
+  var det=abierta?'la ventana se abrió sola':'bloqueada: window.open devolvió null';
+  if(ESP.emerg==='bloqueadas')return abierta?fallo(det):ok(det);
+  if(ESP.emerg==='permitidas')return abierta?ok(det):fallo(det);
+  return info(det);
+});
+function cargaScript(url,global){
+  return new Promise(function(res){
+    var s=document.createElement('script'),hecho=false;
+    var fin=function(r){if(hecho)return;hecho=true;try{s.remove();}catch(e){}res(r);};
+    s.onload=function(){fin(global&&global()?'real':'vacio');};
+    s.onerror=function(){fin('bloqueado');};
+    setTimeout(function(){fin('tiempo');},7000);
+    s.async=true;s.src=url;(document.head||document.documentElement).appendChild(s);
+  });
+}
+T(gBlo,'blo_rastr','Rastreadores conocidos',function(){
+  var lista=[
+    ['Google Tag Manager','https://www.googletagmanager.com/gtag/js?id=G-AUTOPRUEBA',function(){return !!window.google_tag_manager;}],
+    ['Facebook Pixel','https://connect.facebook.net/en_US/fbevents.js',function(){return typeof window.fbq==='function'&&!!window.fbq.callMethod;}],
+    ['Google Publisher Tag','https://securepubads.g.doubleclick.net/tag/js/gpt.js',function(){return !!(window.googletag&&window.googletag.apiReady===true);}]
+  ];
+  return Promise.all(lista.map(function(x){return cargaScript(x[1],x[2]).then(function(r){return [x[0],r];});})).then(function(rs){
+    var reales=rs.filter(function(r){return r[1]==='real';}).length,sin=rs.filter(function(r){return r[1]==='tiempo';}).length;
+    var txt=rs.map(function(r){return r[0]+': '+({bloqueado:'bloqueado',vacio:'cargó vacío o sustituido',real:'CARGÓ EL REAL',tiempo:'sin respuesta'}[r[1]]);}).join(' · ');
+    if(sin===rs.length)return aviso('ninguno respondió (¿sin internet?): '+txt);
+    if(ESP.prot==='activa')return reales?fallo(txt):ok(txt);
+    if(ESP.prot==='pausada')return reales===rs.length-sin?ok(txt):aviso(txt+' — con la protección pausada deberían cargar de verdad');
+    return reales===rs.length-sin?aviso(txt+' — parece que no hay bloqueo'):info(txt);
+  });
+});
+T(gBlo,'blo_cosm','Anuncios genéricos ocultos',function(){
+  var d=document.createElement('div');
+  d.className='adsbox ad-banner ad_unit advert';d.id='google_ads_frame1';d.style.cssText='height:40px;width:200px;position:absolute;left:-9999px;top:0';d.textContent='anuncio de prueba';
+  document.body.appendChild(d);
+  return esperar(900).then(function(){
+    var cs=getComputedStyle(d),oculto=cs.display==='none'||cs.visibility==='hidden'||d.offsetHeight===0;
+    d.remove();
+    var det=oculto?'el elemento de anuncio de prueba se ocultó':'el elemento sigue visible';
+    if(ESP.prot==='activa')return oculto?ok(det):aviso(det+' (puede que Optimo no tenga una regla para ese nombre)');
+    if(ESP.prot==='pausada')return oculto?aviso(det+' con la protección pausada'):ok(det);
+    return info(det);
+  });
+});
+
+/* ---------- Cookies y almacenamiento ---------- */
+var gAlm=G('Cookies y almacenamiento');
+T(gAlm,'alm_cook1','Cookie propia',function(){
+  try{
+    document.cookie='autoprueba=1; path=/; max-age=60; SameSite=Lax';
+    var v=document.cookie.indexOf('autoprueba=1')>=0;
+    document.cookie='autoprueba=; path=/; max-age=0';
+    if(v)return ok('se guarda y se lee');
+    return HTTP?fallo('no se pudo guardar una cookie de la propia página'):aviso('en un archivo local no hay cookies');
+  }catch(e){return aviso('error: '+e.message);}
+});
+T(gAlm,'alm_cook3','Cookie de terceros',function(){
+  var ac=typeof AbortController==='function'?new AbortController():null;
+  var t=setTimeout(function(){if(ac)ac.abort();},8000);
+  return fetch('https://httpbin.org/cookies/set?autoprueba=1',{credentials:'include',cache:'no-store',signal:ac?ac.signal:undefined})
+    .then(function(r){return r.json();}).then(function(j){
+      clearTimeout(t);
+      var llega=!!(j&&j.cookies&&j.cookies.autoprueba==='1');
+      fetch('https://httpbin.org/cookies/delete?autoprueba',{credentials:'include'}).catch(function(){});
+      var det=llega?'httpbin.org pudo guardar una cookie y la devolvió':'httpbin.org no pudo guardar la cookie';
+      if(ESP.cook3==='bloqueadas')return llega?fallo(det):ok(det);
+      if(ESP.cook3==='permitidas')return llega?ok(det):fallo(det);
+      return info(det);
+    },function(e){
+      clearTimeout(t);
+      return aviso('no se pudo comprobar ('+(e.message||e)+'): httpbin.org no respondió o no deja leer la respuesta');
+    });
+});
+T(gAlm,'alm_ls','localStorage, sessionStorage',function(){
+  try{
+    localStorage.setItem('autoprueba_t','1');var a=localStorage.getItem('autoprueba_t')==='1';localStorage.removeItem('autoprueba_t');
+    sessionStorage.setItem('autoprueba_t','1');var b=sessionStorage.getItem('autoprueba_t')==='1';sessionStorage.removeItem('autoprueba_t');
+    return a&&b?ok('funcionan los dos'):fallo('localStorage '+a+' · sessionStorage '+b);
+  }catch(e){return fallo('error: '+e.message);}
+});
+T(gAlm,'alm_idb','IndexedDB',function(){
+  if(!window.indexedDB)return fallo('no existe');
+  return conTiempo(new Promise(function(res,rej){
+    var r=indexedDB.open('autoprueba_idb',1);
+    r.onupgradeneeded=function(){r.result.createObjectStore('x');};
+    r.onsuccess=function(){r.result.close();indexedDB.deleteDatabase('autoprueba_idb');res(ok('abre y escribe'));};
+    r.onerror=function(){rej(r.error||new Error('error'));};
+  }),4000,'no respondió');
+});
+T(gAlm,'alm_sw','Service workers',function(){
+  return info('serviceWorker: '+('serviceWorker' in navigator?'disponible':'no disponible')+' · contexto seguro: '+(window.isSecureContext?'sí':'no'));
+});
+
+/* ---------- Voz ---------- */
+var gVoz=G('Voz');
+T(gVoz,'voz_sint','Síntesis de voz del móvil',function(){
+  if(!('speechSynthesis' in window))return aviso('el navegador no ofrece speechSynthesis');
+  var ss=window.speechSynthesis;
+  return esperar(600).then(function(){
+    var n=ss.getVoices().length;
+    return conTiempo(new Promise(function(res){
+      var u=new SpeechSynthesisUtterance('prueba');u.volume=0;
+      u.onend=function(){res(ok(n+' voces · habló (con volumen 0) y terminó'));};
+      u.onerror=function(e){res(aviso(n+' voces · error al hablar: '+(e&&e.error)));};
+      try{ss.cancel();ss.speak(u);}catch(e){res(aviso('error: '+e.message));}
+    }),7000,'no terminó de hablar').catch(function(e){try{ss.cancel();}catch(x){}return aviso(e.message+' (¿motor de voz sin datos?)');});
+  });
+});
+
+/* ---------- Scripts de usuario ---------- */
+var gUs=G('Scripts de usuario');
+var NOMBRES_US={
+  us_arranque:'Corre al inicio (document-start)',
+  us_info:'GM_info disponible',
+  us_valores:'GM_setValue / GM_getValue',
+  us_red_ok:'Red hacia un sitio declarado en @connect',
+  us_red_no:'Red hacia un sitio NO declarado (debe bloquearse)'
+};
+T(gUs,'us_script','Script de prueba instalado y funcionando',function(){
+  return new Promise(function(res){
+    var t0=Date.now(),lectura=null;
+    (function sondea(){
+      var a=document.documentElement.getAttribute('data-optimo-autoprueba');
+      if(a){try{lectura=JSON.parse(a);}catch(e){}}
+      if(lectura&&lectura.fin){res(ok('el script respondió en '+((Date.now()-t0)/1000).toFixed(1)+' s'));return;}
+      if(!lectura&&Date.now()-t0>4000){res(aviso('no instalado o no corre aquí (instala el script de abajo y abre una pestaña nueva)'));return;}
+      if(Date.now()-t0>22000){
+        res(lectura?aviso('el script empezó pero no terminó (¿red de scripts sin canal? abre la página en una pestaña nueva tras instalar)'):
+          aviso('no instalado o no corre aquí (instala el script de abajo y abre una pestaña nueva)'));
+        return;
+      }
+      setTimeout(sondea,300);
+    })();
+  }).then(function(r){
+    var a=document.documentElement.getAttribute('data-optimo-autoprueba'),j=null;
+    try{j=JSON.parse(a);}catch(e){}
+    r.extra=[];
+    if(j&&j.r){j.r.forEach(function(x){r.extra.push({id:x[0],n:'Script: '+(NOMBRES_US[x[0]]||x[0]),e:x[1],d:x[2]});});}
+    return r;
+  });
+});
+
+/* ---------- Enlaces (fase 2, tras recargar) ---------- */
+var gEnl=G('Enlaces');
+T(gEnl,'enl_utm','Enlaces sin rastreadores (utm_, fbclid, gclid)',function(){
+  // Se resuelve en la fase 2: aquí solo se avisa si no se puede hacer.
+  if(!HTTP)return aviso('necesita una dirección http(s); en un archivo local no se prueba');
+  return {e:'pend',d:'se comprueba tras recargar la página'};
+});
+
+/* ================= ejecución ================= */
+var RES={},ORDEN=[],TOTAL=0,HECHAS=0;
+function sumaUno(){HECHAS++;$('barra').firstElementChild.style.width=Math.round(HECHAS*100/Math.max(1,TOTAL))+'%';}
+function ponFila(id,g,n,r){
+  if(!RES[id])ORDEN.push(id);
+  RES[id]={g:g,n:n,e:r.e,d:r.d};
+  pintar();
+}
+var ICONO={ok:'✅',fallo:'❌',aviso:'⚠️',info:'ℹ️',pend:'⏳',corre:'…'};
+function pintar(){
+  var h='',gActual='';
+  ORDEN.forEach(function(id){
+    var x=RES[id];
+    if(x.g!==gActual){gActual=x.g;h+=(h?'</div>':'')+'<div><div class="suave" style="margin:10px 0 2px;text-transform:uppercase;font-size:12px">'+esc(gActual)+'</div>';}
+    h+='<div class="fila '+x.e+'"><div class="ic">'+(ICONO[x.e]||'')+'</div><div><div class="nom">'+esc(x.n)+'</div><div class="det">'+esc(x.d)+'</div></div></div>';
+  });
+  $('lista').innerHTML=h?h+'</div>':'<p class="suave">Todavía no hay resultados.</p>';
+}
+function correr(g,p){
+  ponFila(p.id,g.n,p.n,{e:'corre',d:'probando…'});
+  var r;
+  try{r=p.fn();}catch(e){r=aviso('no se pudo comprobar: '+(e&&e.message||e));}
+  return Promise.resolve(r).then(function(v){return v;},function(e){return aviso('no se pudo comprobar: '+(e&&e.message||e));}).then(function(v){
+    if(!v||!v.e)v=aviso('sin resultado');
+    ponFila(p.id,g.n,p.n,v);
+    if(v.extra)v.extra.forEach(function(x){ponFila(x.id,g.n,x.n,{e:x.e,d:x.d});});
+    sumaUno();
+  });
+}
+async function bateria(estado){
+  estado=estado||{};
+  ESP=estado.esp||esperado();
+  RES=estado.res||{};ORDEN=estado.orden||[];
+  TOTAL=GRUPOS.reduce(function(a,g){return a+g.pruebas.length;},0);HECHAS=0;
+  $('iniciar').disabled=true;
+  for(var i=0;i<GRUPOS.length;i++){
+    var g=GRUPOS[i];
+    if(estado.fase2){ // en la segunda fase solo se hace el grupo de enlaces
+      if(g.n!=='Enlaces'){continue;}
+    }else if(g.n==='Enlaces'){
+      // se hace al final, tras recargar
+      g.pruebas.forEach(function(p){ponFila(p.id,g.n,p.n,{e:'pend',d:'se comprueba tras recargar la página'});});
+      continue;
+    }
+    $('estado').textContent='Probando: '+g.n+'…';
+    if(g.par)await Promise.all(g.pruebas.map(function(p){return correr(g,p);}));
+    else for(var j=0;j<g.pruebas.length;j++)await correr(g,g.pruebas[j]);
+  }
+  if(!estado.fase2){
+    var enl=GRUPOS.filter(function(g){return g.n==='Enlaces';})[0].pruebas[0];
+    var pre=enl.fn();
+    if(pre.e==='pend'){
+      sesionPon('autoprueba_estado',JSON.stringify({esp:ESP,res:RES,orden:ORDEN,etiqueta:$('etiqueta').value.trim(),inicio:estado.inicio||Date.now()}));
+      $('estado').textContent='Recargando para comprobar la limpieza de enlaces…';
+      var base=location.origin+location.pathname;
+      await esperar(400);
+      location.href=base+'?utm_source=optimo&autoprueba=2&id=7&fbclid=abc123&gclid=xyz789';
+      return;
+    }
+    ponFila(enl.id,'Enlaces',enl.n,pre);
+  }
+  terminar();
+}
+function fase2(est){
+  ESP=est.esp;RES=est.res;ORDEN=est.orden;
+  $('etiqueta').value=est.etiqueta||'';
+  var q=new URLSearchParams(location.search),malos=[];
+  ['utm_source','fbclid','gclid'].forEach(function(k){if(q.has(k))malos.push(k);});
+  var idOk=q.get('id')==='7',autoOk=q.get('autoprueba')==='2';
+  var det='dirección recibida: '+location.pathname+location.search;
+  var r;
+  if(!idOk||!autoOk)r=fallo(det+' — el enlace limpio perdió parámetros que no son de rastreo (id/autoprueba)');
+  else if(!malos.length)r=ESP.limpiar==='no'?fallo(det+' — limpió aunque dijiste que la opción está apagada'):ok(det+' — quitó los rastreadores y dejó id=7');
+  else r=ESP.limpiar==='si'?fallo(det+' — siguen: '+malos.join(', ')):(ESP.limpiar==='no'?ok(det+' — no limpió, como esperabas'):aviso(det+' — no se limpió ('+malos.join(', ')+'); ¿está apagada la opción?'));
+  ponFila('enl_utm','Enlaces','Enlaces sin rastreadores (utm_, fbclid, gclid)',r);
+  try{history.replaceState(null,'',location.pathname);}catch(e){}
+  sesionQuita('autoprueba_estado');
+  $('estado').textContent='Recopilando el informe…';
+  terminar();
+}
+
+/* ================= informe ================= */
+var SIMB={ok:'[OK]   ',fallo:'[FALLO]',aviso:'[AVISO]',info:'[info] ',pend:'[...]  ',corre:'[...]  '};
+function terminar(){
+  $('iniciar').disabled=false;
+  $('barra').firstElementChild.style.width='100%';
+  var c={ok:0,fallo:0,aviso:0,info:0};
+  ORDEN.forEach(function(id){if(c[RES[id].e]!==undefined)c[RES[id].e]++;});
+  var etiqueta=$('etiqueta').value.trim();
+  var L=[];
+  L.push('INFORME AUTOPRUEBA OPTIMO');
+  L.push('Fecha: '+new Date().toISOString());
+  L.push('Página: '+location.origin+location.pathname);
+  L.push('Navegador: '+navigator.userAgent);
+  L.push('Ejecución: '+(etiqueta||'(sin nombre)'));
+  L.push('Ajustes indicados: región='+ESP.region+' · huella='+ESP.huella+' · proxy='+ESP.proxy+' · limpiar enlaces='+ESP.limpiar+' · protección='+ESP.prot+' · emergentes='+ESP.emerg+' · cookies terceros='+ESP.cook3);
+  L.push('Resumen: '+c.ok+' bien · '+c.fallo+' fallos · '+c.aviso+' avisos · '+c.info+' informativas');
+  var g='';
+  ORDEN.forEach(function(id){
+    var x=RES[id];
+    if(x.g!==g){g=x.g;L.push('');L.push('== '+g+' ==');}
+    L.push(SIMB[x.e]+' '+x.n+' — '+x.d);
+  });
+  // comparación con la ejecución anterior
+  var previa=null;try{previa=JSON.parse(leer('autoprueba_previa')||'null');}catch(e){}
+  if(previa){
+    var dif=[];
+    ORDEN.forEach(function(id){
+      var a=previa.res[id],b=RES[id];
+      if(!a)return;
+      if(a.e!==b.e)dif.push('· '+b.n+': antes '+a.e+' → ahora '+b.e);
+      else if((id==='red_tor'||id==='red_pais')&&a.d!==b.d)dif.push('· '+b.n+': antes «'+a.d+'» → ahora «'+b.d+'»');
+    });
+    L.push('');L.push('== Diferencias con la ejecución anterior ('+(previa.etiqueta||'sin nombre')+', '+previa.fecha+') ==');
+    if(dif.length)dif.forEach(function(x){L.push(x);});else L.push('· ninguna');
+  }
+  guardar('autoprueba_previa',JSON.stringify({etiqueta:etiqueta,fecha:new Date().toISOString(),res:RES}));
+  var texto=L.join('\n');
+  $('informe').textContent=texto;
+  $('resumen').textContent=(c.fallo?'❌ '+c.fallo+' fallos · ':'✅ sin fallos · ')+c.ok+' bien · '+c.aviso+' avisos';
+  $('estado').textContent='Terminado.';
+  ['copiar','descargar','compartir'].forEach(function(i){$(i).disabled=false;});
+  window.__autoprueba={texto:texto,res:RES,orden:ORDEN,contador:c,nuevo:true};
+  $('informe').scrollIntoView({behavior:'smooth'});
+}
+
+/* ================= botones ================= */
+$('iniciar').onclick=function(){
+  guardarCampos();
+  $('lista').innerHTML='';$('informe').textContent='…';
+  ['copiar','descargar','compartir'].forEach(function(i){$(i).disabled=true;});
+  $('barra').firstElementChild.style.width='0';
+  bateria({inicio:Date.now()});
+};
+function copiarTexto(t){
+  if(navigator.clipboard&&navigator.clipboard.writeText)return navigator.clipboard.writeText(t);
+  return new Promise(function(res,rej){
+    var ta=document.createElement('textarea');ta.value=t;document.body.appendChild(ta);ta.select();
+    try{document.execCommand('copy')?res():rej(new Error('execCommand'));}catch(e){rej(e);}ta.remove();
+  });
+}
+$('copiar').onclick=function(){
+  copiarTexto($('informe').textContent).then(function(){$('avisoCopia').textContent='Copiado. Pégalo en el chat.';},function(e){$('avisoCopia').textContent='No se pudo copiar ('+e.message+'). Mantén pulsado el texto del informe para seleccionarlo.';});
+};
+$('descargar').onclick=function(){
+  var b=new Blob([$('informe').textContent],{type:'text/plain'}),a=document.createElement('a');
+  a.href=URL.createObjectURL(b);a.download='informe-autoprueba-optimo.txt';document.body.appendChild(a);a.click();a.remove();
+};
+$('compartir').onclick=function(){
+  if(navigator.share)navigator.share({title:'Informe autoprueba Optimo',text:$('informe').textContent}).catch(function(){});
+  else $('avisoCopia').textContent='Este navegador no tiene «Compartir»: usa Copiar.';
+};
+function tRes(t){$('t_res').textContent=t;}
+$('t_open').onclick=function(){
+  var w=null;try{w=window.open('about:blank','_blank');}catch(e){}
+  tRes(w?'Con un toque, la ventana SE ABRIÓ (lo normal si dejas abrir las que tocas tú).':'Con un toque, la ventana NO se abrió (bloqueada).');
+  if(w){try{w.close();}catch(e){}}
+};
+$('t_clip').onclick=function(){
+  copiarTexto('autoprueba-optimo').then(function(){tRes('Portapapeles: copiado («autoprueba-optimo»).');},function(e){tRes('Portapapeles: no se pudo ('+e.message+').');});
+};
+$('t_down').onclick=function(){
+  var a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['autoprueba'],{type:'text/plain'}));a.download='autoprueba.txt';document.body.appendChild(a);a.click();a.remove();
+  tRes('Descarga lanzada: debe salir el diálogo de confirmación de Optimo con el tamaño (10 bytes).');
+};
+
+/* ================= script de usuario generado ================= */
+function generaScript(){
+  var m=HTTP?location.protocol+'//'+location.host+'/*':'https://EJEMPLO.invalid/*';
+  var L=[
+'// ==UserScript==',
+'// @name         Autoprueba de Optimo',
+'// @namespace    optimo.autoprueba',
+'// @version      1',
+'// @description  Comprueba que los scripts de usuario de Optimo funcionan. Solo para la página de autoprueba.',
+'// @match        '+m,
+'// @run-at       document-start',
+'// @grant        GM_info',
+'// @grant        GM_getValue',
+'// @grant        GM_setValue',
+'// @grant        GM_xmlhttpRequest',
+'// @connect      example.com',
+'// ==/UserScript==',
+'(function(){',
+"  'use strict';",
+'  var R=[],fin=false;',
+'  function vuelca(){try{document.documentElement.setAttribute("data-optimo-autoprueba",JSON.stringify({v:1,r:R,fin:fin}));}catch(x){}}',
+'  function pon(id,e,d){R.push([id,e,d]);vuelca();}',
+"  pon('us_arranque',document.readyState==='loading'?'ok':'aviso','readyState al empezar: '+document.readyState);",
+"  pon('us_info',(typeof GM_info!=='undefined'&&GM_info&&GM_info.script)?'ok':'fallo',(typeof GM_info!=='undefined'&&GM_info&&GM_info.script)?('GM_info.script.name = '+GM_info.script.name):'GM_info no existe');",
+'  try{GM_setValue("t","v1");var v=GM_getValue("t");pon("us_valores",v==="v1"?"ok":"fallo","leído: "+v);}catch(x){pon("us_valores","fallo",String(x&&x.message||x));}',
+'  function pide(url,cb){',
+'    var hecho=false,t=setTimeout(function(){if(!hecho){hecho=true;cb("tiempo");}},10000);',
+'    function fin2(a,b){if(hecho)return;hecho=true;clearTimeout(t);cb(a,b);}',
+'    try{',
+'      GM_xmlhttpRequest({method:"GET",url:url,timeout:8000,',
+'        onload:function(r){fin2("ok",r.status);},',
+'        onerror:function(r){fin2("error",(r&&(r.error||r.statusText))||"error");},',
+'        ontimeout:function(){fin2("tiempo");}});',
+'    }catch(x){fin2("excepcion",String(x&&x.message||x));}',
+'  }',
+'  pide("https://example.com/",function(a,b){',
+'    if(a==="ok"&&b===200)pon("us_red_ok","ok","example.com respondió 200");',
+'    else if(a==="tiempo")pon("us_red_ok","aviso","sin respuesta: abre la página en una pestaña NUEVA tras instalar el script");',
+'    else pon("us_red_ok","fallo","resultado: "+a+" "+(b||""));',
+'    pide("https://example.org/",function(a2,b2){',
+'      if(a2==="ok")pon("us_red_no","fallo","¡example.org respondió ("+b2+") sin estar en @connect!");',
+'      else if(a2==="tiempo")pon("us_red_no","aviso","sin respuesta (no concluyente)");',
+'      else pon("us_red_no","ok","bloqueada: "+a2+" "+(b2||""));',
+'      fin=true;vuelca();',
+'    });',
+'  });',
+'})();'
+  ];
+  return L.join('\n');
+}
+var US=generaScript();
+$('us_texto').value=US;
+try{$('us_enlace').href=URL.createObjectURL(new Blob([US],{type:'text/javascript'}));}catch(e){}
+$('us_copiar').onclick=function(){copiarTexto(US).then(function(){$('us_copiar').textContent='Copiado ✓';},function(){$('us_texto').select();});};
+window.__autopruebaScript=US;
+
+/* ================= arranque ================= */
+cargarCampos();
+(function(){
+  var est=null;
+  try{est=JSON.parse(sesionLee('autoprueba_estado')||'null');}catch(e){}
+  if(est&&/[?&]autoprueba=2(&|$)/.test(location.search)){
+    $('iniciar').disabled=true;
+    fase2(est);
+  }
+})();
+})();
+</script>
+</body>
+</html>
