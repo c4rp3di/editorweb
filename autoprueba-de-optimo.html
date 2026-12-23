@@ -56,8 +56,6 @@ pre{white-space:pre-wrap;word-break:break-word;font:12px/1.4 ui-monospace,monosp
 <select id="esp_emerg"><option value="?">No lo sé</option><option value="bloqueadas">Se bloquean las que no tocas</option><option value="permitidas">Se permiten todas</option></select>
 <label for="esp_cook3">Cookies de terceros</label>
 <select id="esp_cook3"><option value="?">No lo sé</option><option value="bloqueadas">Bloqueadas</option><option value="permitidas">Permitidas</option></select>
-<label for="onion">Dirección .onion para probar (opcional; solo con Tor, puede tardar)</label>
-<input type="text" id="onion" placeholder="ejemplo.onion" autocapitalize="off" autocomplete="off">
 <label for="etiqueta">Nombre de esta ejecución (para comparar, p. ej. «sin Tor» o «con Tor»)</label>
 <input type="text" id="etiqueta" placeholder="sin Tor">
 </div>
@@ -105,6 +103,14 @@ pre{white-space:pre-wrap;word-break:break-word;font:12px/1.4 ui-monospace,monosp
 'use strict';
 
 /* ================= utilidades ================= */
+if(/[?&]autoprueba_popup=2/.test(location.search)){
+  // Ventana de la prueba con toque: avisa de que cargó y se queda visible para que la veas.
+  try{new BroadcastChannel('autoprueba').postMessage('popup-vivo');}catch(e){}
+  document.addEventListener('DOMContentLoaded',function(){
+    document.body.innerHTML='<main><h1>Ventana de prueba</h1><p>Esta ventana la abrió la Autoprueba con un toque tuyo. Si la ves, abrir ventanas con un toque funciona. Ciérrala cuando quieras.</p><button onclick="window.close()">Cerrar</button></main>';
+  });
+  return;
+}
 if(/[?&]autoprueba_popup=1/.test(location.search)){
   // Esta es la ventana que abre la prueba de emergentes: avisa de que ha cargado y se cierra.
   try{var bc0=new BroadcastChannel('autoprueba');bc0.postMessage('popup-vivo');}catch(e){}
@@ -147,7 +153,7 @@ var REGIONES=[
 })();
 
 /* ================= expectativas guardadas ================= */
-var CAMPOS=['esp_region','esp_huella','esp_proxy','esp_limpiar','esp_prot','esp_emerg','esp_cook3','onion','etiqueta'];
+var CAMPOS=['esp_region','esp_huella','esp_proxy','esp_limpiar','esp_prot','esp_emerg','esp_cook3','etiqueta'];
 function cargarCampos(){
   var g={};try{g=JSON.parse(leer('autoprueba_campos')||'{}');}catch(e){}
   CAMPOS.forEach(function(c){if(g[c]!==undefined&&$(c))$(c).value=g[c];});
@@ -282,6 +288,10 @@ T(gHue,'hue_rtc','WebRTC desactivado (con «Estricta» o con proxy)',function(){
 var gRed=G('Red y salida a internet',true);
 var ipVista='',consultaIp=null;
 /** Prueba varios servicios de IP en orden hasta que uno responda; apunta por qué falló cada uno (algunos los puede bloquear Optimo). */
+function pistaIp(err){
+  return err.length&&err.every(function(e){return /Unexpected end of JSON|Failed to fetch/.test(e);})
+    ?' — respuestas vacías o bloqueadas: lo normal es que Optimo las esté bloqueando como rastreadores. Para esta prueba, pausa la protección en este sitio, elige «Pausado» en «Bloqueo de anuncios» y repite.':'';
+}
 function consultarIp(){
   if(consultaIp)return consultaIp;
   var fuentes=[
@@ -306,7 +316,7 @@ function consultarIp(){
 }
 T(gRed,'red_tor','Salida: ¿es Tor?',function(){
   return consultarIp().then(async function(c){
-    if(!c.ip)return aviso('ningún servicio de IP respondió: '+c.err.join(' | '));
+    if(!c.ip)return aviso('ningún servicio de IP respondió: '+c.err.join(' | ')+pistaIp(c.err));
     var esTor=null,via='';
     try{var j=await jfetch('https://check.torproject.org/api/ip',6000);esTor=!!j.IsTor;via='check.torproject.org';}
     catch(e){
@@ -321,7 +331,7 @@ T(gRed,'red_tor','Salida: ¿es Tor?',function(){
 });
 T(gRed,'red_pais','País de salida',function(){
   return consultarIp().then(function(c){
-    if(!c.ip)return aviso('ningún servicio de IP respondió: '+c.err.join(' | '));
+    if(!c.ip)return aviso('ningún servicio de IP respondió: '+c.err.join(' | ')+pistaIp(c.err));
     return info((c.pais||'país desconocido (esa fuente no lo da)')+' · IP '+c.ip+(c.err.length?' · fallaron antes: '+c.err.join(' | '):''));
   });
 });
@@ -358,16 +368,7 @@ T(gRed,'red_rtc','WebRTC y tu IP',function(){
   });});
 });
 T(gRed,'red_onion','Dirección .onion',function(){
-  var o=ESP.onion.replace(/^https?:\/\//,'').replace(/\/.*$/,'');
-  if(!o)return info('no se indicó ninguna (campo opcional)');
-  var ac=typeof AbortController==='function'?new AbortController():null;
-  var t=setTimeout(function(){if(ac)ac.abort();},25000);
-  return fetch('http://'+o+'/',{mode:'no-cors',cache:'no-store',signal:ac?ac.signal:undefined}).then(function(){
-    clearTimeout(t);return (ESP.proxy==='tor'||ESP.proxy==='?')?ok('respondió '+o):fallo('respondió '+o+' sin Tor: no debería resolverse');
-  },function(e){
-    clearTimeout(t);
-    return ESP.proxy==='tor'?aviso('no respondió ('+(e.message||e)+'); los servicios .onion fallan a veces, repite'):(ESP.proxy==='?'?info('no respondió: '+(e.message||e)):ok('no se resuelve sin Tor, como debe'));
-  });
+  return info('no se puede probar desde una página https: el navegador bloquea las peticiones http (contenido mixto), y las .onion casi siempre son http. Ábrela directamente en Optimo con y sin Tor (está en PENDIENTES).');
 });
 
 /* ---------- Bloqueos ---------- */
@@ -689,9 +690,16 @@ $('compartir').onclick=function(){
 };
 function tRes(t){$('t_res').textContent=t;}
 $('t_open').onclick=function(){
-  var w=null;try{w=window.open('about:blank','_blank');}catch(e){}
-  tRes(w?'Con un toque, la ventana SE ABRIÓ (lo normal si dejas abrir las que tocas tú).':'Con un toque, la ventana NO se abrió (bloqueada).');
-  if(w){try{w.close();}catch(e){}}
+  var viva=false,bc=null;
+  try{bc=new BroadcastChannel('autoprueba');bc.onmessage=function(e){if(e.data==='popup-vivo')viva=true;};}catch(e){}
+  var w=null;try{w=window.open(location.pathname+'?autoprueba_popup=2','_blank');}catch(e){}
+  tRes(w?'Ventana pedida…':'Con un toque, window.open devolvió null: bloqueada.');
+  if(!w)return;
+  setTimeout(function(){
+    tRes(viva?'Con un toque, la ventana se abrió y cargó: debe verse una pestaña nueva con el texto «Ventana de prueba» (ciérrala con su botón).'
+             :'Con un toque, window.open creó la ventana pero no llegó a cargar: Optimo la descartó.');
+    if(bc){try{bc.close();}catch(e){}}
+  },2500);
 };
 $('t_clip').onclick=function(){
   copiarTexto('autoprueba-optimo').then(function(){tRes('Portapapeles: copiado («autoprueba-optimo»).');},function(e){tRes('Portapapeles: no se pudo ('+e.message+').');});
