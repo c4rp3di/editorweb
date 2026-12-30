@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>Volar sobre Madrid</title>
+<style>
+html,body,#c{margin:0;height:100%;overflow:hidden;background:#9ec4e8;font:15px sans-serif;color:#fff;touch-action:none;user-select:none}
+.p{position:fixed;display:grid;gap:8px;z-index:9;bottom:44px}
+button{min-width:62px;min-height:62px;border-radius:14px;border:1px solid #fff8;background:#0009;color:#fff;font-size:22px}
+#i{position:fixed;top:8px;left:8px;right:8px;z-index:9;background:#0009;border-radius:10px;padding:8px}
+#i button{min-height:40px;font-size:15px;padding:0 10px}
+.cesium-widget-credits{position:absolute;bottom:2px;left:4px;font-size:10px;text-shadow:0 0 3px #000}
+.cesium-widget,.cesium-widget canvas{width:100%;height:100%}
+</style>
+<script>window.CESIUM_BASE_URL='https://cdn.jsdelivr.net/npm/cesium@1.119.0/Build/Cesium/';</script>
+<script src="https://cdn.jsdelivr.net/npm/cesium@1.119.0/Build/Cesium/Cesium.js"></script>
+</head><body>
+<div id="c"></div>
+<div id="i"><button id="m">🚁 Helicóptero</button> <button id="h">⌂ Inicio</button> <span id="t">Cargando…</span></div>
+<div class="p" style="left:8px;grid-template-columns:repeat(3,62px)">
+<span></span><button data-k="adelante">▲</button><span></span>
+<button data-k="izq">↺</button><button data-k="atras">▼</button><button data-k="der">↻</button></div>
+<div class="p" style="right:8px"><button data-k="subir">⤒</button><button data-k="bajar">⤓</button></div>
+<script>
+const URL_MALLA='https://tiles-eu1.arcgis.com/UrtTdLP2PYSxwtI6/arcgis/rest/services/ZONA1/3DTilesServer/tileset.json';
+const t=document.getElementById('t'),C=window.Cesium,k={};
+(async()=>{
+ if(!C){t.textContent='No se pudo cargar la librería 3D (¿sin internet o bloqueada?).';return}
+ const v=new C.CesiumWidget('c',{baseLayer:false,globe:false,requestRenderMode:false});
+ v.resolutionScale=Math.min(1,1.5/devicePixelRatio);
+ let ts;try{ts=await C.Cesium3DTileset.fromUrl(URL_MALLA,{maximumScreenSpaceError:24,cacheBytes:256*1048576})}
+ catch(e){t.textContent='No se pudo abrir la malla: '+e.message;return}
+ v.scene.primitives.add(ts);v.creditDisplay.addStaticCredit(new C.Credit('Malla 3D: Ayuntamiento de Madrid',true));
+ let fallos=0;ts.tileFailed.addEventListener(()=>fallos++);
+ const centro=C.Cartographic.fromCartesian(C.Matrix4.multiplyByPoint(ts.root.computedTransform,new C.Cartesian3(15013,16202,1473),new C.Cartesian3()));
+ let pos,rumbo,avion=false;
+ const inicio=()=>{pos={lon:centro.longitude,lat:centro.latitude,h:centro.height+900};rumbo=0};inicio();
+ document.getElementById('h').onclick=inicio;
+ document.getElementById('m').onclick=e=>{avion=!avion;e.target.textContent=avion?'✈️ Avión':'🚁 Helicóptero'};
+ let antes=performance.now();
+ v.scene.preUpdate.addEventListener(()=>{
+  const ya=performance.now(),dt=Math.min(.05,(ya-antes)/1000);antes=ya;
+  const giro=(k.der?1:0)-(k.izq?1:0);rumbo+=giro*dt*.9;
+  let vel=avion?110+(k.adelante?90:0)-(k.atras?60:0):((k.adelante?1:0)-(k.atras?1:0))*45;
+  pos.lat+=Math.cos(rumbo)*vel*dt/6371000;pos.lon+=Math.sin(rumbo)*vel*dt/(6371000*Math.cos(pos.lat));
+  pos.h+=((k.subir?1:0)-(k.bajar?1:0))*dt*(avion?80:40);
+  v.camera.setView({destination:C.Cartesian3.fromRadians(pos.lon,pos.lat,pos.h),orientation:{heading:rumbo,pitch:-.35,roll:avion?giro*.3:0}});
+  t.textContent=Math.round(vel*3.6)+' km/h · altura '+Math.round(pos.h)+' m'+(fallos?' · fallos: '+fallos:'')});
+})();
+for(const b of document.querySelectorAll('[data-k]')){const n=b.dataset.k,f=x=>e=>{e.preventDefault();k[n]=x};
+ b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);f(true)(e)};b.onpointerup=b.onpointercancel=f(false)}
+const T={ArrowUp:'adelante',ArrowDown:'atras',ArrowLeft:'izq',ArrowRight:'der',w:'subir',s:'bajar'};
+onkeydown=e=>{if(T[e.key])k[T[e.key]]=true};onkeyup=e=>{if(T[e.key])k[T[e.key]]=false};
+</script></body></html>
